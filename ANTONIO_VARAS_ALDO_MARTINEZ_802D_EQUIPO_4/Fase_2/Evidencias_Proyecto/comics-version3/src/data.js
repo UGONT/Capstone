@@ -26,20 +26,3 @@ const PALETA = [
 
 export const colorDe = (t) =>
   PALETA[[...t].reduce((a, c) => a + c.charCodeAt(0), 0) % PALETA.length]
-
-// Placeholder. El store lo reemplaza con datos reales.
-export let campana = {
-  titulo: 'Cargando…',
-  descripcion: '',
-  recaudado: 0,
-  meta: 0,
-  apoyos: 0,
-  dias: 0,
-  desde: 0,
-  bg: 'from-slate-700 to-slate-900',
-  img: '',
-}
-
-export function setCampana(nueva) {
-  campana = { ...campana, ...nueva }
-}

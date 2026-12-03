@@ -1,6 +1,6 @@
-import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { campana, BRAND, CATALOGO_LECTURA, colorDe } from './data'
+import { useState, useEffect } from 'react'
+import { Link, useNavigate, useLocation  } from 'react-router-dom'
+import { BRAND, CATALOGO_LECTURA, colorDe } from './data'
 import { useStore } from './store'
 import { enviarMensajeAlAgente } from './api'
 
@@ -12,7 +12,7 @@ export function Boton({ children, variante = 'violeta', className = '', to, ...p
     blanco: 'bg-white text-tinta hover:bg-white/70',
     oscuro: 'bg-tinta text-white hover:bg-tinta/85',
   }
-  const cls = `rounded-full px-6 py-3.5 text-[15px] font-normal transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violeta ${estilos[variante]} ${className}`
+  const cls = `rounded-full px-5 py-3 text-[15px] font-normal transition-colors sm:px-6 sm:py-3.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violeta ${estilos[variante]} ${className}`
   const contenido = <>{children} <span aria-hidden>↗</span></>
   return to
     ? <Link to={to} className={`inline-block ${cls}`}>{contenido}</Link>
@@ -26,100 +26,303 @@ export function Portada({ bg, img, titulo, className = '' }) {
     : <div role="img" aria-label={titulo} className={`bg-linear-to-br ${bg} ${className}`} />
 }
 
-export function Navbar() {
+export function Navbar({ menuAbierto, setMenuAbierto }) {  
   const { user, logout } = useStore()
   const nav = useNavigate()
+  const { pathname } = useLocation()
+
+  // Cerrar el menú al cambiar de ruta
+  useEffect(() => {
+    setMenuAbierto(false)
+  }, [pathname, setMenuAbierto])
+
+  // Bloquear scroll del body cuando el menú está abierto
+  useEffect(() => {
+    document.body.style.overflow = menuAbierto ? 'hidden' : ''
+    return () => { document.body.style.overflow = '' }
+  }, [menuAbierto])
+
+  // Cerrar con Escape
+  useEffect(() => {
+    const onKey = (e) => e.key === 'Escape' && setMenuAbierto(false)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [setMenuAbierto])
+
   return (
     <header className="mx-auto flex max-w-7xl items-center justify-between px-6 py-6 md:px-20">
+      {/* Logo */}
       <Link to="/" className="flex items-center gap-3 text-xl tracking-wide">
-        <span className="grid size-9 place-items-center rounded-lg bg-lima font-medium">{BRAND[0].toUpperCase()}</span>{BRAND}
+        <span className="grid size-9 place-items-center rounded-lg bg-lima font-medium">
+          {BRAND[0].toUpperCase()}
+        </span>
+        {BRAND}
       </Link>
+
+      {/* Links desktop */}
       <nav className="hidden gap-9 text-[15px] md:flex">
         <Link to="/explorar" className="hover:text-violeta">Explorar</Link>
         <Link to="/campanas" className="hover:text-violeta">Campañas</Link>
         <Link to="/creadores" className="hover:text-violeta">Para creadores</Link>
       </nav>
-      <div className="flex items-center gap-5">
+
+      {/* Acciones desktop */}
+      <div className="hidden items-center gap-5 md:flex">
         {user ? (
           <>
-            <Link to="/perfil" className="hidden text-[15px] hover:text-violeta sm:block">Hola, {user.nombre}</Link>
+            <Link to="/perfil" className="text-[15px] hover:text-violeta">Hola, {user.nombre}</Link>
             <button onClick={() => { logout(); nav('/') }} className="text-[15px] hover:text-violeta">Salir</button>
           </>
         ) : (
           <>
-            <Link to="/login" className="hidden text-[15px] sm:block">Iniciar sesión</Link>
+            <Link to="/login" className="text-[15px]">Iniciar sesión</Link>
             <Boton to="/login?modo=registro" className="py-3">Crear cuenta</Boton>
           </>
         )}
       </div>
+
+      {/* Botón hamburguesa */}
+      <button
+        onClick={() => setMenuAbierto(true)}
+        className="grid size-10 place-items-center rounded-lg hover:bg-tinta/5 md:hidden"
+        aria-label="Abrir menú"
+      >
+        <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M4 6h16M4 12h16M4 18h16" strokeLinecap="round" />
+        </svg>
+      </button>
+
+      {/* Drawer móvil — sube el z-index a 100 para estar por encima de todo */}
+      {menuAbierto && (
+        <>
+          <div
+            onClick={() => setMenuAbierto(false)}
+            className="fixed inset-0 z-[90] bg-tinta/40 backdrop-blur-sm md:hidden"
+            aria-hidden
+          />
+          <aside className="fixed right-0 top-0 z-[100] flex h-full w-72 max-w-[85vw] flex-col gap-6 bg-crema p-6 shadow-2xl md:hidden">
+            <div className="flex items-center justify-between">
+              <span className="flex items-center gap-3 text-xl tracking-wide">
+                <span className="grid size-9 place-items-center rounded-lg bg-lima font-medium">
+                  {BRAND[0].toUpperCase()}
+                </span>
+                {BRAND}
+              </span>
+              <button
+                onClick={() => setMenuAbierto(false)}
+                className="grid size-10 place-items-center rounded-lg hover:bg-tinta/5"
+                aria-label="Cerrar menú"
+              >
+                <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M6 6l12 12M18 6L6 18" strokeLinecap="round" />
+                </svg>
+              </button>
+            </div>
+
+            <nav className="flex flex-col gap-4 text-lg">
+              <Link to="/explorar" className="hover:text-violeta">Explorar</Link>
+              <Link to="/campanas" className="hover:text-violeta">Campañas</Link>
+              <Link to="/creadores" className="hover:text-violeta">Para creadores</Link>
+            </nav>
+
+            <div className="mt-auto flex flex-col gap-3 border-t border-tinta/10 pt-6">
+              {user ? (
+                <>
+                  <Link
+                    to="/perfil"
+                    className="rounded-xl bg-white px-4 py-3 text-center text-[15px] hover:bg-white/70"
+                  >
+                    Hola, {user.nombre}
+                  </Link>
+                  <button
+                    onClick={() => { logout(); nav('/'); setMenuAbierto(false) }}
+                    className="rounded-xl border border-tinta/15 px-4 py-3 text-center text-[15px] hover:bg-tinta/5"
+                  >
+                    Salir
+                  </button>
+                </>
+              ) : (
+                <>
+                  <Link
+                    to="/login"
+                    className="rounded-xl border border-tinta/15 px-4 py-3 text-center text-[15px] hover:bg-tinta/5"
+                  >
+                    Iniciar sesión
+                  </Link>
+                  <Link
+                    to="/login?modo=registro"
+                    className="rounded-xl bg-violeta px-4 py-3 text-center text-[15px] text-white hover:bg-violeta/90"
+                  >
+                    Crear cuenta
+                  </Link>
+                </>
+              )}
+            </div>
+          </aside>
+        </>
+      )}
     </header>
   )
 }
 
 export function Hero({ abrirIA }) {
-  const { user } = useStore()
+  const { user, campana, comics } = useStore()   // 👈 agregamos comics
   const nav = useNavigate()
 
   const handleIA = () => {
     if (user) abrirIA()
     else nav('/login')
   }
+
+  // Cómics secundarios: los primeros 2 que NO sean el destacado
+  const otrosComics = comics
+    .filter((c) => c.id !== campana?.id)
+    .slice(0, 2)
+
+  // Fallbacks por si no hay cómics suficientes
+  const slot2 = otrosComics[0]
+  const slot3 = otrosComics[1]
+
   return (
     <section className="mx-auto grid max-w-7xl items-center gap-12 px-6 pb-24 pt-10 md:grid-cols-2 md:px-20">
       <div>
-        <span className="inline-block rounded-full bg-violeta/15 px-3.5 py-2 text-xs text-violeta">Historias fuera del molde</span>
-        <h1 className="mt-6 text-5xl leading-[1.02] font-light tracking-tight md:text-7xl">Tu próxima obsesión vive entre viñetas.</h1>
+        <span className="inline-block rounded-full bg-violeta/15 px-3.5 py-2 text-xs text-violeta">
+          Historias fuera del molde
+        </span>
+        <h1 className="mt-6 text-4xl leading-[1.02] font-light tracking-tight sm:text-5xl md:text-7xl">
+          Tu próxima obsesión vive entre viñetas.
+        </h1>
         <p className="mt-7 max-w-lg text-xl leading-relaxed font-light text-tinta/60">
-          Descubre, lee y financia cómics independientes. Nuestro asistente IA encuentra la historia exacta que todavía no sabías cómo buscar.
+          Descubre, lee y financia cómics independientes. Nuestro asistente IA
+          encuentra la historia exacta que todavía no sabías cómo buscar.
         </p>
         <div className="mt-8 flex flex-wrap gap-3">
           <Boton to="/explorar">Explorar cómics</Boton>
-          <Boton variante="blanco" onClick={abrirIA}>Pregúntale a la IA</Boton>
+          <Boton variante="blanco" onClick={handleIA}>Pregúntale a la IA</Boton>
         </div>
-        <p className="mt-6 text-sm text-tinta/50">✦ 12.000 lectores · 480 creadores · 2.100 historias</p>
+        <p className="mt-6 text-sm text-tinta/50">
+          ✦ 12.000 lectores · 480 creadores · 2.100 historias
+        </p>
       </div>
-      <div className="relative grid h-[520px] grid-cols-5 grid-rows-2 gap-3 overflow-hidden rounded-[2rem] bg-crema p-3 shadow-2xl shadow-tinta/15">
-        <Portada bg="from-fuchsia-600 via-purple-700 to-orange-400" img="/portadas/hero1.jpg" titulo="Selección de la semana" className="col-span-3 row-span-2 rounded-2xl" />
-        <Portada bg="from-slate-800 to-red-900" img="/portadas/hero2.jpg" titulo="Noir" className="col-span-2 rounded-xl" />
-        <Portada bg="from-indigo-900 to-amber-400" img="/portadas/hero3.jpg" titulo="Mitología" className="col-span-2 rounded-xl" />
-        <span className="absolute left-6 top-6 rounded-full bg-lima px-4 py-2 text-xs">Selección de la semana</span>
-        <div className="absolute bottom-6 right-6 rounded-2xl bg-white px-5 py-4 shadow-lg">
-          <p className="text-[11px] text-violeta">Lectura piloto</p>
-          <p className="mt-1 text-lg">El ruido de las estrellas</p>
-          <p className="text-sm text-tinta/50">Capítulo 01 · 18 min</p>
-        </div>
+
+      <div className="relative grid h-[340px] grid-cols-5 grid-rows-2 gap-3 overflow-hidden rounded-[2rem] bg-crema p-3 shadow-2xl shadow-tinta/15 sm:h-[420px] md:h-[520px]">
+        {/* Portada principal: el cómic destacado */}
+        <Link
+          to={campana ? `/comic/${campana.id}` : '/explorar'}
+          className="col-span-3 row-span-2"
+        >
+          <Portada
+            bg={campana?.bg ?? 'from-fuchsia-600 via-purple-700 to-orange-400'}
+            img={campana?.img ?? ''}
+            titulo={campana?.titulo ?? 'Selección de la semana'}
+            className="h-full w-full rounded-2xl"
+          />
+        </Link>
+
+        {/* Slot 2: segundo cómic */}
+        <Link
+          to={slot2 ? `/comic/${slot2.id}` : '/explorar'}
+          className="col-span-2"
+        >
+          <Portada
+            bg={slot2?.bg ?? 'from-slate-800 to-red-900'}
+            img={slot2?.img ?? ''}
+            titulo={slot2?.titulo ?? 'Noir'}
+            className="h-full w-full rounded-xl"
+          />
+        </Link>
+
+        {/* Slot 3: tercer cómic */}
+        <Link
+          to={slot3 ? `/comic/${slot3.id}` : '/explorar'}
+          className="col-span-2"
+        >
+          <Portada
+            bg={slot3?.bg ?? 'from-indigo-900 to-amber-400'}
+            img={slot3?.img ?? ''}
+            titulo={slot3?.titulo ?? 'Mitología'}
+            className="h-full w-full rounded-xl"
+          />
+        </Link>
+
+        <span className="pointer-events-none absolute left-6 top-6 rounded-full bg-lima px-4 py-2 text-xs">
+          Selección de la semana
+        </span>
+
+        {campana && (
+          <div className="absolute bottom-6 right-6 max-w-[70%] rounded-2xl bg-white px-5 py-4 shadow-lg">
+            <p className="text-[11px] text-violeta">Lectura piloto</p>
+            <p className="mt-1 line-clamp-1 text-lg">{campana.titulo}</p>
+            <p className="text-sm text-tinta/50">
+              {campana.apoyos ?? 0} apoyos · {campana.dias ?? 0} días
+            </p>
+          </div>
+        )}
       </div>
     </section>
   )
 }
 
 export function Campana() {
+  const { campana } = useStore()
+
+  if (!campana) return null
+
   const pct = Math.round((campana.recaudado / campana.meta) * 100)
+
   return (
     <section id="campanas" className="mx-auto max-w-7xl px-6 pb-24 md:px-20">
       <div className="flex items-end justify-between gap-6">
         <div>
           <p className="text-xs text-coral">Campañas en movimiento</p>
-          <h2 className="mt-3 max-w-xl text-4xl leading-tight font-light md:text-5xl">Ayuda a imprimir el siguiente capítulo.</h2>
+          <h2 className="mt-3 max-w-xl text-4xl leading-tight font-light md:text-5xl">
+            Ayuda a imprimir el siguiente capítulo.
+          </h2>
         </div>
-        <Boton to="/campanas" variante="oscuro" className="max-sm:hidden">Ver campañas</Boton>
+        <Boton to="/campanas" variante="oscuro" className="max-sm:hidden">
+          Ver campañas
+        </Boton>
       </div>
+
       <div className="mt-10 grid overflow-hidden rounded-[2rem] bg-white shadow-xl shadow-tinta/10 md:grid-cols-[1.1fr_1fr]">
-        <div className="bg-[#e3d9bb] p-4"><Portada bg={campana.bg} img={campana.img} titulo={campana.titulo} className="h-72 w-full md:h-full" /></div>
+        <div className="bg-[#e3d9bb] p-4">
+          <Portada
+            bg={campana.bg}
+            img={campana.img}
+            titulo={campana.titulo}
+            className="h-72 w-full md:h-full"
+          />
+        </div>
         <div className="p-8 md:p-12">
-          <p className="flex items-center gap-2 text-xs text-coral"><span className="size-2 rounded-full bg-coral" />Campaña activa · {campana.dias} días</p>
+          <p className="flex items-center gap-2 text-xs text-coral">
+            <span className="size-2 rounded-full bg-coral" />
+            Campaña activa · {campana.dias ?? 0} días
+          </p>
           <h3 className="mt-5 text-4xl font-light">{campana.titulo}</h3>
-          <p className="mt-4 text-[15px] leading-relaxed text-tinta/60">{campana.descripcion}</p>
+          <p className="mt-4 line-clamp-4 text-[15px] leading-relaxed text-tinta/60">
+            {campana.descripcion}
+          </p>
           <div className="mt-6 flex items-baseline justify-between">
             <p className="text-xl">{clp(campana.recaudado)} recaudados</p>
             <p className="text-sm text-violeta">{pct}%</p>
           </div>
-          <div className="mt-2 h-2.5 rounded-full bg-crema" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-            <div className="h-full rounded-full bg-violeta" style={{ width: Math.min(pct, 100) + '%' }} />
+          <div
+            className="mt-2 h-2.5 rounded-full bg-crema"
+            role="progressbar"
+            aria-valuenow={pct}
+            aria-valuemin={0}
+            aria-valuemax={100}
+          >
+            <div
+              className="h-full rounded-full bg-violeta"
+              style={{ width: Math.min(pct, 100) + '%' }}
+            />
           </div>
-          <p className="mt-2 text-xs text-tinta/50">Meta: {clp(campana.meta)} · {campana.apoyos} personas apoyaron</p>
+          <p className="mt-2 text-xs text-tinta/50">
+            Meta: {clp(campana.meta)} · {campana.apoyos ?? 0} personas apoyaron
+          </p>
           <div className="mt-7 flex items-center gap-5">
-            <Boton to="/comic/4">Apoyar proyecto</Boton>
+            <Boton to={`/comic/${campana.id}`}>Apoyar proyecto</Boton>   {/* 👈 dinámico */}
             <span className="text-xs text-tinta/50">Recompensas desde ${campana.desde}</span>
           </div>
         </div>
@@ -187,7 +390,7 @@ export function Creadores() {
 }
 
 // src/components.jsx
-export function ChatIA({ abierto, setAbierto }) {
+export function ChatIA({ abierto, setAbierto, oculto = false  }) {
   const { comics, user } = useStore()
   const nav = useNavigate()
   const [msgs, setMsgs] = useState([
@@ -220,10 +423,13 @@ export function ChatIA({ abierto, setAbierto }) {
   const comicsMencionados = (texto) =>
     comics.filter((c) => texto.toLowerCase().includes(c.titulo.toLowerCase())).slice(0, 3)
 
-  // 👇 Guard clause DESPUÉS de los hooks
+  // Guard clause DESPUÉS de los hooks
   if (!user) {
     return (
-      <div className="fixed bottom-5 right-5 z-50">
+      <div className={`fixed bottom-4 right-4 z-50 sm:bottom-5 sm:right-5 ${
+        oculto ? 'hidden' : ''
+      }`}                                          
+    >
         {abierto && (
           <div className="mb-3 w-80 rounded-3xl bg-white p-6 text-center shadow-2xl shadow-tinta/25">
             <p className="text-3xl" aria-hidden>🔒</p>
@@ -255,11 +461,11 @@ export function ChatIA({ abierto, setAbierto }) {
     )
   }
 
-  // 👇 Usuario logueado: chat normal
+  // Usuario logueado: chat normal
   return (
-    <div className="fixed bottom-5 right-5 z-50">
+    <div className="fixed bottom-4 right-4 z-50 sm:bottom-5 sm:right-5">
       {abierto && (
-        <div className="mb-3 flex h-[28rem] w-80 flex-col overflow-hidden rounded-3xl bg-white shadow-2xl shadow-tinta/25">
+        <div className="mb-3 flex h-[70vh] w-[calc(100vw-2.5rem)] max-w-sm flex-col overflow-hidden rounded-3xl bg-white shadow-2xl shadow-tinta/25 sm:h-[28rem] sm:w-80">
           <div className="bg-violeta px-5 py-4 text-white">Asistente IA</div>
 
           <div className="flex-1 space-y-3 overflow-y-auto p-4 text-sm">

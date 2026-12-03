@@ -1,7 +1,6 @@
 services:
   backend:
     build: ./Backend
-    container_name: comics_backend
     ports:
       - "8001:8000"
     volumes:
@@ -28,7 +27,6 @@ services:
     volumes:
         - ./comics-version3:/app
         - /app/node_modules
-    container_name: comics_frontend
     ports:
       - "5173:5173"
     environment:

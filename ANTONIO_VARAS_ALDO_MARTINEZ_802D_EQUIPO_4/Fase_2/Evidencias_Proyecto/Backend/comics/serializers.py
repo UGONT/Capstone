@@ -225,7 +225,8 @@ class ComicSerializer(serializers.ModelSerializer):
     
     
     def get_autor(self, obj):
-        autores = obj.autores.select_related('autor').all()
+        # Ya viene prefetcheado desde el viewset
+        autores = obj.autores.all()
         if not autores:
             return 'Anónimo'
         return ", ".join(
@@ -234,7 +235,8 @@ class ComicSerializer(serializers.ModelSerializer):
         )
 
     def get_generos(self, obj):
-        return [ce.etiqueta.nombre for ce in obj.etiquetas.select_related('etiqueta').all()]
+        # Ya viene prefetcheado
+        return [ce.etiqueta.nombre for ce in obj.etiquetas.all()]
 
     def get_etiquetas(self, obj):
         """Devuelve las etiquetas como objetos {id, nombre, tipo}."""
@@ -244,13 +246,12 @@ class ComicSerializer(serializers.ModelSerializer):
                 'nombre': ce.etiqueta.nombre,
                 'tipo': ce.etiqueta.tipo,
             }
-            for ce in obj.etiquetas.select_related('etiqueta').all()
+            for ce in obj.etiquetas.all()
         ]
 
     def get_apoyos(self, obj):
-        return obj.donaciones.filter(
-            estado_pago=Donacion.EstadoPago.COMPLETADO
-        ).count()
+        # Viene del annotate del queryset (sin query extra)
+        return getattr(obj, 'apoyos_annotated', 0)
         
 
         

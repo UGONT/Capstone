@@ -257,3 +257,9 @@ if not DEBUG:
     SECURE_HSTS_PRELOAD = True
 
 
+CACHES = {
+    'default': {
+        'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+        'LOCATION': 'comics-cache',
+    }
+}

@@ -2,7 +2,7 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import { fetchComics, fetchEtiquetas,fetchMe, loginApi, logoutApi, crearComic, 
         fetchComicDetalle, actualizarMiPerfilApi, crearDonacion, fetchMisDonaciones, eliminarComicApi } from './api'
-import { setCampana, colorDe } from './data'
+import { colorDe } from './data'
 
 const Ctx = createContext()
 export const useStore = () => useContext(Ctx)
@@ -77,6 +77,7 @@ export function StoreProvider({ children }) {
   const [cargandoComics, setCargandoComics] = useState(true)
   const [error, setError] = useState(null)
   const [misDonaciones, setMisDonaciones] = useState([])
+  const [campana, setCampanaState] = useState(null)
 
   const [etiquetas, setEtiquetas] = useState([])
   const [cargandoEtiquetas, setCargandoEtiquetas] = useState(true)
@@ -111,9 +112,11 @@ export function StoreProvider({ children }) {
       .then((data) => {
         const lista = data.map(normalizar)
         setComics(lista)
-        const destacado = lista.find((c) => c.estado === 'En campaña') || lista[0]
+        const destacado =
+        lista.find((c) => c.titulo.includes('La luz del amanecer'))
         if (destacado) {
-          setCampana({
+          setCampanaState({
+            id: destacado.id,
             titulo: destacado.titulo,
             descripcion: destacado.descripcion,
             recaudado: destacado.recaudado,
@@ -128,6 +131,7 @@ export function StoreProvider({ children }) {
         setCargandoComics(false)
       })
       .catch((err) => {
+        console.error('[cargar comics]', err)
         setError(err)
         setCargandoComics(false)
       })
@@ -226,6 +230,7 @@ export function StoreProvider({ children }) {
         comics, cargandoComics, error,
         etiquetas, cargandoEtiquetas,
         misDonaciones,
+        campana, 
         login, logout, actualizarPerfil,
         addComic, aporteDe, donar, addCapitulo,
         recargarComic, eliminarComic,

@@ -25,6 +25,15 @@ from rest_framework.exceptions import PermissionDenied
 
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 
+from django.db.models import Count, Q
+from django.core.cache import cache
+
+
+
+
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import cache_page
+
 
 def _puede_ver_capitulo(capitulo, user):
     """Devuelve True si el user puede leer el capítulo."""
@@ -41,9 +50,37 @@ def _puede_ver_capitulo(capitulo, user):
     ).exists()
 
 class ComicViewSet(viewsets.ModelViewSet):
-    queryset = Comic.objects.all().order_by('-fecha_creacion')
     permission_classes = [IsAuthenticatedOrReadOnly]
-    http_method_names = ['get', 'post', 'patch', 'delete']   
+    http_method_names = ['get', 'post', 'patch', 'delete']
+
+    def get_queryset(self):
+        qs = (
+            Comic.objects
+            .annotate(
+                apoyos_annotated=Count(
+                    'donaciones',
+                    filter=Q(donaciones__estado_pago='completado'),
+                )
+            )
+            .order_by('-fecha_creacion')
+        )
+
+        if self.action == 'retrieve':
+            # En el detalle necesitamos más datos
+            qs = qs.prefetch_related(
+                'autores__autor__perfil',
+                'etiquetas__etiqueta',
+                'capitulos__paginas',
+                'recompensas',
+                'paginas_avance',
+            )
+        else:
+            # En el listado solo lo necesario
+            qs = qs.prefetch_related(
+                'autores__autor__perfil',
+                'etiquetas__etiqueta',
+            )
+        return qs
 
     def get_serializer_class(self):
         if self.action == 'create':
@@ -52,10 +89,16 @@ class ComicViewSet(viewsets.ModelViewSet):
             return ComicUpdateSerializer
         return ComicSerializer
 
+    @method_decorator(cache_page(60))
+    def list(self, request, *args, **kwargs):
+        return super().list(request, *args, **kwargs)
+
     def _verificar_autor(self, comic):
         if not comic.autores.filter(autor=self.request.user).exists():
             from rest_framework.exceptions import PermissionDenied
             raise PermissionDenied('No eres autor de este cómic.')
+
+    # ─── Invalidar cache en cada mutación ───
 
     def perform_create(self, serializer):
         perfil = getattr(self.request.user, 'perfil', None)
@@ -63,11 +106,13 @@ class ComicViewSet(viewsets.ModelViewSet):
             from rest_framework.exceptions import PermissionDenied
             raise PermissionDenied('Solo los creadores pueden publicar cómics.')
         serializer.save()
+        cache.clear()  
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         comic = serializer.save()
+        cache.clear()  
         salida = ComicSerializer(comic, context={'request': request})
         return Response(salida.data, status=status.HTTP_201_CREATED)
 
@@ -78,30 +123,28 @@ class ComicViewSet(viewsets.ModelViewSet):
         serializer = self.get_serializer(comic, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         comic = serializer.save()
+        cache.clear() 
 
-        # Devolver el cómic con el serializer completo (con autores, etiquetas, etc.)
         salida = ComicSerializer(comic, context={'request': request})
         return Response(salida.data)
 
     def destroy(self, request, *args, **kwargs):
         comic = self.get_object()
         self._verificar_autor(comic)
+        cache.clear()  
         return super().destroy(request, *args, **kwargs)
-    
-    
-        # ----- Endpoint anidado: /api/comics/{id}/capitulos/ -----
+
+    # ----- Endpoint anidado: /api/comics/{id}/capitulos/ -----
     @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated])
     def capitulos(self, request, pk=None):
         comic = self.get_object()
 
-        # Validar que el user sea autor
         if not comic.autores.filter(autor=request.user).exists():
             return Response(
                 {'error': 'No eres autor de este cómic.'},
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        # Auto-asignar número si no viene
         data = request.data.copy()
         if not data.get('numero'):
             ultimo = comic.capitulos.order_by('-numero').first()
@@ -110,6 +153,7 @@ class ComicViewSet(viewsets.ModelViewSet):
         serializer = CapituloCreateSerializer(data=data)
         serializer.is_valid(raise_exception=True)
         serializer.save(comic=comic)
+        cache.clear()  
         return Response(serializer.data, status=status.HTTP_201_CREATED)
 
     # ----- Endpoint anidado: /api/comics/{id}/recompensas/ -----
@@ -126,24 +170,19 @@ class ComicViewSet(viewsets.ModelViewSet):
         serializer = NivelRecompensaSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         serializer.save(comic=comic)
+        cache.clear()  
         return Response(serializer.data, status=status.HTTP_201_CREATED)
-    
+
     # ----- Endpoint: /api/comics/{id}/avance/ -----
     @action(detail=True, methods=['get', 'post'],
             permission_classes=[IsAuthenticated],
             parser_classes=[MultiPartParser, FormParser])
     def avance(self, request, pk=None):
-        """
-        GET  → lista las páginas de avance (solo autor o donante)
-        POST → sube una nueva página (solo autor)
-        """
         comic = self.get_object()
         es_autor = comic.autores.filter(autor=request.user).exists()
 
-        # GET
         if request.method == 'GET':
             if not es_autor:
-                # Verificar si donó
                 dono = Donacion.objects.filter(
                     comic=comic,
                     usuario=request.user,
@@ -158,7 +197,6 @@ class ComicViewSet(viewsets.ModelViewSet):
             paginas = comic.paginas_avance.all()
             return Response(PaginaAvanceSerializer(paginas, many=True).data)
 
-        # POST
         if not es_autor:
             return Response(
                 {'error': 'Solo el autor puede subir páginas de avance.'},
@@ -178,11 +216,11 @@ class ComicViewSet(viewsets.ModelViewSet):
             imagen=imagen,
             orden=orden,
         )
+        cache.clear()  
         return Response(
             PaginaAvanceSerializer(pagina).data,
             status=status.HTTP_201_CREATED,
         )
-        
 
     @action(
         detail=True, methods=['get', 'post'],
@@ -190,14 +228,9 @@ class ComicViewSet(viewsets.ModelViewSet):
         parser_classes=[MultiPartParser, FormParser],
     )
     def paginas(self, request, pk=None):
-        """
-        GET  → lista páginas del capítulo (con validación de permisos)
-        POST → sube una página nueva (solo autor)
-        """
         capitulo = self.get_object()
         es_autor = capitulo.comic.autores.filter(autor=request.user).exists()
 
-        # GET
         if request.method == 'GET':
             if not _puede_ver_capitulo(capitulo, request.user):
                 return Response(
@@ -207,7 +240,6 @@ class ComicViewSet(viewsets.ModelViewSet):
             paginas = capitulo.paginas.all()
             return Response(PaginaCapituloSerializer(paginas, many=True).data)
 
-        # POST
         if not es_autor:
             return Response(
                 {'error': 'Solo el autor puede subir páginas.'},
@@ -225,10 +257,13 @@ class ComicViewSet(viewsets.ModelViewSet):
         pagina = PaginaCapitulo.objects.create(
             capitulo=capitulo, imagen=imagen, orden=orden,
         )
+        cache.clear() 
         return Response(
             PaginaCapituloSerializer(pagina).data,
             status=status.HTTP_201_CREATED,
         )
+    
+    
     
 class ComicExternoViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     """GET /api/comics-externos/ — lista de cómics para elegir."""
@@ -470,7 +505,7 @@ class DonacionViewSet(viewsets.ModelViewSet):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         donacion = serializer.save()
-
+        cache.clear() 
         # Devolvemos con el serializer de lectura
         salida = DonacionSerializer(donacion)
         return Response(salida.data, status=status.HTTP_201_CREATED)

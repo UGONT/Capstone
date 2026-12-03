@@ -6,14 +6,15 @@ import { Explorar, Detalle, Publicar, Login, Perfil, PanelCreador, PanelComic, V
 
 function Layout() {
   const [chat, setChat] = useState(false)
+  const [menuMovil, setMenuMovil] = useState(false)
   const { pathname } = useLocation()
   useEffect(() => { window.scrollTo(0, 0) }, [pathname])
   return (
     <>
-      <Navbar />
+      <Navbar menuAbierto={menuMovil} setMenuAbierto={setMenuMovil} />
       <main><Outlet context={{ abrirIA: () => setChat(true) }} /></main>
       <Footer />
-      <ChatIA abierto={chat} setAbierto={setChat} />
+      <ChatIA abierto={chat} setAbierto={setChat} oculto={menuMovil} />
     </>
   )
 }
